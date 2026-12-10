@@ -72,7 +72,7 @@
       (btn ? '<button id="smaaupb" style="background:#8b7cff;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:15px">' + btn + '</button>' : '') +
       '<button id="smaaupx" aria-label="بعد میں" style="background:none;border:0;color:#A9BDB6;font-size:20px;padding:4px 6px">✕</button>';
     var b = document.getElementById('smaaupb');
-    if (b) b.onclick = function () { if (g('otaready')) apply(); else start(u); };
+    if (b) b.onclick = function () { if (g('otaready')) apply(true); else start(u); };
     document.getElementById('smaaupx').onclick = function () { hidden = true; card(); };
   }
 
@@ -103,9 +103,12 @@
       }).catch(fail);
     }
   }
-  function apply() {
+  var waitT = 0;
+  function apply(manual) {
     var r = g('otaready'), w = W(); if (!r || !w || !w.setServerBasePath) return false;
     if (BUILD >= r.n) { s('otaready', null); card(); return false; }
+    /* never restart in the middle of work (editing, picking photos, exporting); wait until the home screen */
+    if (!manual && window.SMAA_SAFE && !window.SMAA_SAFE()) { if (!waitT) waitT = setTimeout(function () { waitT = 0; apply(); }, 30000); return true; }
     s('otaready', null); s('otatry', r.n);
     try { w.setServerBasePath({ path: r.path }).then(function () { return w.persistServerBasePath ? w.persistServerBasePath() : null; }); } catch (e) { /* ignore */ }
     return true;

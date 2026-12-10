@@ -35,6 +35,7 @@
     if (arg && arg.p && arg.p !== p) {
       if (E) E.destroy(); p = arg.p; REG = {}; VREG = {}; p.clips.forEach(c => { REG[c.id] = c; }); p.voice.forEach(v => { VREG[v.id] = v; });
       sel.clip = p.clips[0] ? p.clips[0].id : null; sel.text = sel.st = null; tab = 'clips'; kfMode = false; hist = []; hpos = -1; dirty = !arg.saved; saved = !!arg.saved; curId = arg.saved ? p.id : null;
+      if (arg.saved) p._stored = P.blobsOf(p); /* these files are already in storage */
       app.arg = { p: p, keep: true };
       if (arg.fresh) setTimeout(() => { if (E && E.p === p && E.t < .5) E.seek(Math.min(1.3, E.dur / 2)); }, 300);
       if (arg.note) setTimeout(() => S.toast('ℹ️ ' + arg.note, 'ℹ️ ' + arg.note, 6000), 500);
@@ -408,14 +409,33 @@
     let name = p.name, inp = null; const r = await S.dialog({ onOpen: w => { inp = $('#pnm', w); }, title: '💾 ' + tt('پروجیکٹ محفوظ کریں', 'Save project'), html: '<input class="inp" id="pnm" value="' + esc(p.name || new Date().toLocaleDateString()) + '"><div class="mut" style="margin-top:6px">' + tt('فوٹو/ویڈیو کی نقل بھی محفوظ ہوگی، اس لیے جگہ لگے گی۔', 'A copy of the photos/videos is stored too, so it takes space.') + '</div>', buttons: [[tt('محفوظ', 'Save'), true], [tt('منسوخ', 'Cancel'), false, 'sec']] });
     if (!r) return; name = (inp ? inp.value : name).trim() || tt('پروجیکٹ', 'Project'); p.name = name; $('#nm') && ($('#nm').textContent = name);
     S.toast('محفوظ ہو رہا ہے…', 'Saving…', 3000);
-    try {
-      const blobs = P.blobsOf(p), keys = Object.keys(blobs); let old = null; try { old = await S.db.get('proj', p.id); } catch (e) { /* none */ }
-      if (old) for (const k of old.blobKeys) if (keys.indexOf(k) < 0) await S.db.del('media', p.id + ':' + k);
-      for (const k of keys) await S.db.put('media', p.id + ':' + k, blobs[k]);
-      await S.db.put('proj', p.id, { json: snap(), blobKeys: keys, meta: { name, date: Date.now(), n: p.clips.length, dur: p.dur } });
-      dirty = false; saved = true; S.toast('✅ محفوظ ہو گیا', '✅ Saved'); S.stat('save');
-    } catch (e) { S.toast('محفوظ نہیں ہو سکا (جگہ کم ہو سکتی ہے)', 'Could not save (storage may be full)', 4500); }
+    try { await persist(name); S.toast('✅ محفوظ ہو گیا', '✅ Saved'); S.stat('save'); }
+    catch (e) { S.toast('محفوظ نہیں ہو سکا (جگہ کم ہو سکتی ہے)', 'Could not save (storage may be full)', 4500); }
   }
+  /* write the project; media files already stored for this project are not written again */
+  let saving = null;
+  async function persist(name) {
+    if (saving) await saving.catch(() => { });
+    const pp = p; if (!pp) return;
+    saving = (async () => {
+      const blobs = P.blobsOf(pp), keys = Object.keys(blobs); let old = null; try { old = await S.db.get('proj', pp.id); } catch (e) { /* none */ }
+      const had = new Set(old ? old.blobKeys : []);
+      if (old) for (const k of old.blobKeys) if (keys.indexOf(k) < 0) await S.db.del('media', pp.id + ':' + k);
+      for (const k of keys) { const b = blobs[k]; if (had.has(k) && pp._stored && pp._stored[k] === b) continue; await S.db.put('media', pp.id + ':' + k, b); (pp._stored = pp._stored || {})[k] = b; }
+      await S.db.put('proj', pp.id, { json: P.serialize(pp), blobKeys: keys, meta: { name: name || pp.name, date: Date.now(), n: pp.clips.length, dur: pp.dur } });
+      if (pp === p) { dirty = false; saved = true; }
+    })();
+    try { await saving; } finally { saving = null; }
+  }
+  /* autosave: a minute after a change, and whenever the app goes to the background, so nothing is lost if Android closes it */
+  async function autosave() {
+    if (!p || !E || !dirty || E.exporting || saving) return;
+    if (!p.name) p.name = tt('ڈرافٹ ', 'Draft ') + new Date().toLocaleString(S.lang === 'ur' ? 'ur-PK' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    try { await persist(p.name); const nm = $('#nm'); if (nm) nm.textContent = p.name; } catch (e) { /* storage full: the manual save will say so */ }
+  }
+  setInterval(() => { if (dirty && p && E && !E.playing) autosave(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (E && E.playing) E.pause(); autosave(); } });
+  app.autosave = autosave;
   async function leave() {
     if (E && E.playing) E.pause();
     if (dirty) { const r = await S.dialog({ title: tt('باہر جائیں؟', 'Leave?'), text: tt('بدلاؤ محفوظ نہیں ہوئے۔', 'Your changes are not saved.'), buttons: [[tt('محفوظ کر کے', 'Save'), 'save'], [tt('بغیر محفوظ', 'Discard'), 'drop', 'sec'], [tt('رکیں', 'Stay'), false, 'sec']] }); if (!r) return; if (r === 'save') { await saveProject(); if (dirty) return; } }
@@ -424,11 +444,11 @@
 
   /* ---------- export ---------- */
   async function exportUI() {
-    if (E.playing) E.pause(); E.layoutAll(); const dur = E.dur; let res = p.res || S.get('res', 720);
+    if (E.playing) E.pause(); E.layoutAll(); const dur = E.dur; let res = p.res || S.get('res', 1080);
     const w = document.createElement('div'); w.className = 'dlg'; document.body.appendChild(w);
-    const mime = S.Engine.mime();
+    const mime = S.Engine.mime(); let fast = null;
     const paintStart = () => {
-      w.innerHTML = '<div class="dbox"><h3>📤 ' + tt('ایکسپورٹ', 'Export') + '</h3><div class="dbody">' + tt('لمبائی ', 'Length ') + S.fmt(dur) + '. ' + tt('ایکسپورٹ میں تقریباً اتنا ہی وقت لگے گا اور اس دوران ایپ کھلی اور اسکرین چالو رہنی چاہیے۔', 'Export takes about as long as the video and the app must stay open with the screen on.') + '<div class="lbl">' + tt('کوالٹی', 'Quality') + '</div>' + chips([[720, '720p'], [1080, '1080p']], res, 'xr') + (mime ? (mime.indexOf('mp4') >= 0 ? '<div class="mut">MP4</div>' : '<div class="mut">⚠️ ' + tt('اس فون پر WebM بنے گا (کچھ ایپس میں نہیں چلتا)', 'This phone makes WebM (some apps cannot play it)') + '</div>') : '<div class="mut">⚠️ ' + tt('اس فون میں ویڈیو ریکارڈر نہیں', 'This phone has no video recorder') + '</div>') + '</div><div class="dbtn"><button id="xg" class="pri"' + (mime ? '' : ' disabled') + '>' + tt('شروع', 'Start') + '</button><button id="xc" class="sec">' + tt('منسوخ', 'Cancel') + '</button></div></div>';
+      w.innerHTML = '<div class="dbox"><h3>📤 ' + tt('ایکسپورٹ', 'Export') + '</h3><div class="dbody">' + tt('لمبائی ', 'Length ') + S.fmt(dur) + '. ' + (fast ? tt('ہر فریم الگ سے بنے گا، اس لیے ویڈیو میں کوئی جھٹکا نہیں ہو گا۔ ایپ کھلی رکھیں۔', 'Every frame is made one by one, so the video is smooth. Keep the app open.') : tt('ایکسپورٹ میں تقریباً اتنا ہی وقت لگے گا اور اس دوران ایپ کھلی اور اسکرین چالو رہنی چاہیے۔', 'Export takes about as long as the video and the app must stay open with the screen on.')) + '<div class="lbl">' + tt('کوالٹی', 'Quality') + '</div>' + chips([[720, '720p HD'], [1080, '1080p Full HD']], res, 'xr') + (fast ? '<div class="mut">MP4 · H.264 · AAC · 30 fps</div>' : mime ? (mime.indexOf('mp4') >= 0 ? '<div class="mut">MP4</div>' :'<div class="mut">⚠️ ' + tt('اس فون پر WebM بنے گا (کچھ ایپس میں نہیں چلتا)', 'This phone makes WebM (some apps cannot play it)') + '</div>') : '<div class="mut">⚠️ ' + tt('اس فون میں ویڈیو ریکارڈر نہیں', 'This phone has no video recorder') + '</div>') + '</div><div class="dbtn"><button id="xg" class="pri"' + (mime || fast ? '' : ' disabled') + '>' + tt('شروع', 'Start') + '</button><button id="xc" class="sec">' + tt('منسوخ', 'Cancel') + '</button></div></div>';
       $$('[data-xr]', w).forEach(b => b.onclick = () => { res = +b.dataset.xr; paintStart(); }); $('#xc').onclick = () => w.remove(); $('#xg').onclick = run;
     };
     const run = async () => {
@@ -438,12 +458,13 @@
       if (S.native() && S.native().keepAwake) S.native().keepAwake({ on: true }).catch(() => { });
       let out;
       try {
-        out = await E.exportVideo({ res, onProgress: f => { const el = (Date.now() - t0) / 1000; const xb = $('#xb'); if (xb) xb.style.width = Math.round(f * 100) + '%'; const m = $('#xm'); if (m) m.textContent = Math.round(f * 100) + '% · ' + tt('باقی ', 'left ') + S.fmt(Math.max(0, el / Math.max(.02, f) - el)); } });
+        out = await E.exportVideo({ res, onProgress: (f, stage) => { const el = (Date.now() - t0) / 1000; const xb = $('#xb'); if (xb) xb.style.width = Math.round(f * 100) + '%'; const m = $('#xm'); if (m) m.textContent = stage === 'audio' ? tt('آواز تیار ہو رہی ہے…', 'Preparing the sound…') : Math.round(f * 100) + '%' + (f > .03 ? ' · ' + tt('باقی ', 'left ') + S.fmt(Math.max(0, el / Math.max(.02, f) - el)) : ''); } });
       } catch (e) { if (S.native() && S.native().keepAwake) S.native().keepAwake({ on: false }).catch(() => { }); w.remove(); if (!cancelled) S.toast('ایکسپورٹ نہیں ہو سکی: ' + (e.message || e), 'Export failed: ' + (e.message || e), 5000); paintAll(); return; }
       if (S.native() && S.native().keepAwake) S.native().keepAwake({ on: false }).catch(() => { });
       S.stat('export'); finishExport(w, out, dur); paintAll();
     };
     paintStart();
+    S.Engine.canFrameExport().then(ok => { fast = ok; if (w.isConnected && $('#xg', w)) paintStart(); });
   }
   async function finishExport(w, out, dur) {
     const name = 'Cleanova-Studio-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.' + out.ext;

@@ -9,7 +9,7 @@
   P.FORMATS = { '9:16': [9, 16], '16:9': [16, 9], '1:1': [1, 1], '4:5': [4, 5] };
   P.newProject = function () {
     return {
-      id: S.uid(), name: '', fmt: '9:16', res: 720, fit: 'blur', filter: 'none', filterAmt: 1, overlay: 'none', overlayAmt: 1, autoColor: true,
+      id: S.uid(), name: '', fmt: '9:16', res: S.get('res', 1080), fit: 'blur', filter: 'none', filterAmt: 1, overlay: 'none', overlayAmt: 1, autoColor: true,
       clips: [], texts: [], stickers: [], voice: [], lines: [], style: 'family', credit: true,
       music: { kind: 'none', mood: 'calm', seed: 1, vol: .55, start: 0, duck: true }, vvol: 1, created: Date.now(),
       theme: 'neon', brand: { on: false, name: '', header: '', footer: '', logo: '' }, ticker: null, lowers: []
@@ -338,7 +338,164 @@
       return L.filter(m => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } });
     }
     static mime() { return Engine.mimes()[0] || ''; }
+    /* ---------- frame-by-frame export (WebCodecs): every frame is drawn and encoded exactly, nothing is dropped,
+       and it does not depend on real-time playback, so slow phones make the same smooth video, only slower ---------- */
+    static async wcCodec(W, H, bps, fps) {
+      if (!window.VideoEncoder || !window.VideoFrame || !S.Mp4Muxer) return null;
+      const list = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640033', 'avc1.4d0033', 'avc1.42e033', 'avc1.42e01f'];
+      for (const hw of ['prefer-hardware', 'no-preference']) {
+        for (const codec of list) {
+          const cfg = { codec, width: W, height: H, bitrate: bps, framerate: fps, avc: { format: 'avc' }, hardwareAcceleration: hw, bitrateMode: 'variable' };
+          try { const r = await VideoEncoder.isConfigSupported(cfg); if (r && r.supported) return r.config || cfg; } catch (e) { /* try next */ }
+        }
+      }
+      return null;
+    }
+    static async wcAudio(sr) {
+      if (!window.AudioEncoder || !window.AudioData) return null;
+      for (const c of [{ codec: 'mp4a.40.2', kind: 'aac' }, { codec: 'opus', kind: 'opus' }]) {
+        const cfg = { codec: c.codec, sampleRate: sr, numberOfChannels: 2, bitrate: 160000 };
+        try { const r = await AudioEncoder.isConfigSupported(cfg); if (r && r.supported) return { cfg, kind: c.kind }; } catch (e) { /* next */ }
+      }
+      return null;
+    }
+    static async canFrameExport() { try { return !!(await Engine.wcCodec(720, 1280, 6e6, 30)); } catch (e) { return false; } }
+    /* the whole sound track (music, voice, clip sound) mixed offline, sample-exact */
+    async mixAudio(sr) {
+      const p = this.p, dur = Math.max(.1, this.dur), n = Math.ceil(dur * sr);
+      const ac = new OfflineAudioContext(2, n, sr), master = ac.createGain();
+      /* soft limiter: loud parts never clip or crackle on phone speakers */
+      const lim = ac.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = .004; lim.release.value = .2;
+      master.connect(lim); lim.connect(ac.destination);
+      const m = p.music;
+      if (m.kind !== 'none') { try { await this.loadMusic(); } catch (e) { /* no music */ } }
+      const mb = p._musBuf;
+      if (mb && m.kind !== 'none') {
+        const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = mb; s.loop = true; s.connect(g); g.connect(master);
+        const v = m.vol, gg = g.gain; gg.setValueAtTime(0, 0); gg.linearRampToValueAtTime(v, .8);
+        if (m.duck) p.voice.forEach(vo => { if (!vo.buf) return; const a0 = vo._t, a1 = a0 + vo.buf.duration; gg.setTargetAtTime(v * .28, Math.max(.81, a0 - .1), .12); gg.setTargetAtTime(v, Math.max(.82, a1 + .2), .25); });
+        const fo = Math.max(.85, dur - 1.6); gg.setValueAtTime(v, fo); gg.linearRampToValueAtTime(0, dur);
+        s.start(0, ((m.start || 0) % mb.duration + mb.duration) % mb.duration);
+      }
+      p.voice.forEach(vo => { if (!vo.buf) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = vo.buf; g.gain.value = vo.vol === undefined ? 1 : vo.vol; s.connect(g); g.connect(master); s.start(Math.max(0, vo._t)); });
+      if (p.vvol > 0) {
+        for (const c of p.clips) {
+          if (c.kind !== 'v' || c.mute || c.freeze || !c.file) continue;
+          const buf = await this.clipAudio(c); if (!buf) continue;
+          const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; s.playbackRate.value = cl(c.speed || 1, .25, 4); g.gain.value = p.vvol; s.connect(g); g.connect(master);
+          const len = Math.max(0, Math.min(c.out, buf.duration) - c.in); if (len <= 0) continue;
+          s.start(c.t0, Math.min(c.in, buf.duration - .01), len);
+        }
+      }
+      return ac.startRendering();
+    }
+    async clipAudio(c) {
+      if (c._abuf !== undefined) return c._abuf;
+      c._abuf = null;
+      try {
+        if (c.file.size > 400 * 1048576) return null; /* very large files: skip their sound instead of running out of memory */
+        const ab = await c.file.arrayBuffer(); const ctx = new OfflineAudioContext(2, 1, 48000);
+        c._abuf = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
+      } catch (e) { c._abuf = null; /* no sound track in this video */ }
+      return c._abuf;
+    }
+    async seekExact(c, lt) {
+      const el = c.el; if (!el) return;
+      if (el.readyState < 1) await new Promise(res => { const f = () => { el.removeEventListener('loadedmetadata', f); res(); }; el.addEventListener('loadedmetadata', f); setTimeout(f, 8000); });
+      if (el.duration) lt = Math.min(lt, el.duration - .001);
+      if (Math.abs(el.currentTime - lt) < .0005 && el.readyState >= 2 && !c._seeking) return;
+      await new Promise(res => {
+        let to = 0; const f = () => { el.removeEventListener('seeked', f); clearTimeout(to); c._seeking = false; res(); };
+        el.addEventListener('seeked', f); to = setTimeout(f, 4000); c._seeking = true; try { el.currentTime = lt; } catch (e) { f(); }
+      });
+      if (el.readyState < 2) await new Promise(res => { const f = () => { el.removeEventListener('loadeddata', f); res(); }; el.addEventListener('loadeddata', f); setTimeout(f, 3000); });
+    }
+    /* load and position everything the frame at time t needs, then wait for it */
+    async frameReady(t) {
+      const p = this.p;
+      for (const c of p.clips) {
+        const near = t >= c.t0 - 1.2 && t <= c.t1 + .1, far = t < c.t0 - 2 || t > c.t1 + .5;
+        if (c.kind === 'c') { if (near) this.loadCard(c); continue; }
+        if (c.kind === 'i') { if (near) this.loadBmp(c); else if (far && c.bmp) { try { c.bmp.close(); } catch (e) { /* ignore */ } c.bmp = null; } continue; }
+        if (near && !c.el && !c.bad) { this.mkVideo(c); c.el.muted = true; }
+        else if (far && c.el) this.relClip(c);
+      }
+      const waits = [];
+      for (const c of p.clips) {
+        if (!(t >= c.t0 - 1e-6 && t < c.t1 + 1e-6)) continue;
+        if (c.kind === 'v' && c.el) { const lt = c.freeze ? c.in : Math.min(c.out, c.in + Math.max(0, t - c.t0) * (c.speed || 1)); waits.push(this.seekExact(c, lt)); }
+        else if (c.kind === 'i') { if (!c.bmp && !c.bad) waits.push((async () => { for (let i = 0; i < 300 && !c.bmp && !c.bad; i++) await S.sleep(10); })()); }
+        else if (c.kind === 'c' && c.cfiles) waits.push((async () => { for (let i = 0; i < 300 && c.cfiles.some((f, k) => f && !(c.cbmp && c.cbmp[k])); i++) await S.sleep(10); })());
+      }
+      if (waits.length) await Promise.all(waits);
+    }
+    async _exportWC(o, vcfg) {
+      const p = this.p, fps = 30;
+      this.pause(); this.layoutAll();
+      const prevShort = o._prev || this.shortSide; this.exporting = true; this.sel = null;
+      let cancelled = false; this._cancel = () => { cancelled = true; };
+      let venc = null, aenc = null, err = null;
+      try {
+        this.p.clips.forEach(c => { if (c.bmp) { try { c.bmp.close(); } catch (e) { /* ignore */ } c.bmp = null; } if (c.el) this.relClip(c); });
+        const W = this.W, H = this.H, dur = this.dur, N = Math.max(1, Math.round(dur * fps)), sr = 48000;
+        const mux = new S.Mp4Muxer({ width: W, height: H, timescale: fps * 1000 }, null);
+        /* sound first: quick, and tells us early if something is wrong */
+        if (o.onProgress) o.onProgress(0, 'audio');
+        const acfg = await Engine.wcAudio(sr); let mixed = null;
+        if (acfg) { try { mixed = await this.mixAudio(sr); } catch (e) { mixed = null; } }
+        if (acfg && mixed) mux.a = { codec: acfg.kind, sampleRate: sr, channels: 2, bitrate: acfg.cfg.bitrate };
+        venc = new VideoEncoder({ output: (ch, meta) => mux.addVideo(ch, meta), error: e => { err = e; } });
+        venc.configure(vcfg);
+        const frameUs = 1e6 / fps;
+        for (let i = 0; i < N; i++) {
+          if (cancelled) throw new Error('cancelled');
+          if (err) throw err;
+          const t = Math.min(dur - .0005, i / fps);
+          await this.frameReady(t);
+          this.t = t; this.render(t);
+          const fr = new VideoFrame(this.cv, { timestamp: Math.round(i * frameUs), duration: Math.round(frameUs) });
+          venc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
+          while (venc.encodeQueueSize > 3 && !err) await S.sleep(2);
+          if (o.onProgress && (i % 3 === 0 || i === N - 1)) o.onProgress((i + 1) / N * (mux.a ? .96 : 1), 'video');
+        }
+        await venc.flush(); if (err) throw err;
+        if (mux.a) {
+          aenc = new AudioEncoder({ output: (ch, meta) => mux.addAudio(ch, meta), error: e => { err = e; } });
+          aenc.configure(acfg.cfg);
+          const L = mixed.getChannelData(0), R = mixed.getChannelData(1), BL = 4800;
+          for (let s = 0; s < mixed.length; s += BL) {
+            if (cancelled) throw new Error('cancelled');
+            const n = Math.min(BL, mixed.length - s), d = new Float32Array(n * 2); d.set(L.subarray(s, s + n), 0); d.set(R.subarray(s, s + n), n);
+            const ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(s * 1e6 / sr), data: d });
+            aenc.encode(ad); ad.close();
+            while (aenc.encodeQueueSize > 8 && !err) await S.sleep(2);
+          }
+          await aenc.flush(); if (err) { mux.a = null; mux.as = []; err = null; } /* keep the video even if the sound fails */
+        }
+        if (o.onProgress) o.onProgress(1, 'save');
+        const blob = mux.finish();
+        return { blob, mime: 'video/mp4', ext: 'mp4' };
+      } finally {
+        try { if (venc && venc.state !== 'closed') venc.close(); } catch (e) { /* ignore */ }
+        try { if (aenc && aenc.state !== 'closed') aenc.close(); } catch (e) { /* ignore */ }
+        this.p.clips.forEach(c => { if (c.bmp) { try { c.bmp.close(); } catch (e) { /* ignore */ } c.bmp = null; } if (c.el) this.relClip(c); });
+        this.exporting = false; this.shortSide = prevShort; this.size(prevShort); this.t = 0; this.invalidate();
+      }
+    }
     async exportVideo(o) {
+      o = o || {};
+      if (this.p && !o.realtime) {
+        const short = o.res || this.p.res || 720; const prev = this.shortSide; this.size(short); const W = this.W, H = this.H; this.size(prev);
+        const bps = W * H >= 1500000 ? 10e6 : 5e6; /* close to what Instagram, YouTube and WhatsApp keep */
+        let vcfg = null; try { vcfg = await Engine.wcCodec(W, H, bps, 30); } catch (e) { vcfg = null; }
+        if (vcfg) {
+          o._prev = prev; this.shortSide = short; this.size(short);
+          try { return await this._exportWC(o, vcfg); } catch (e) { if (e.message === 'cancelled') throw e; console.warn('frame export failed, using recorder', e); }
+        }
+      }
+      return this._exportRT(o);
+    }
+    async _exportRT(o) {
       const list = Engine.mimes(); if (!list.length) throw new Error('recorder');
       /* try the best format first; if the phone's recorder fails, fall back to the next one */
       const cands = [list.find(m => /mp4;codecs=avc1/.test(m)), list.find(m => m === 'video/mp4'), list.find(m => /webm/.test(m))].filter((m, i, a) => m && a.indexOf(m) === i); let last = null;

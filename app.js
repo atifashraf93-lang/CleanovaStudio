@@ -6,6 +6,9 @@
   const app = S.app = {}; const SCR = app.SCR = {}; let cur = 'home';
   const root = () => $('#app');
   app.go = (name, arg) => { cur = name; app.arg = arg; (SCR[name] || SCR.home)(arg); };
+  app.cur = () => cur;
+  /* the self-update may restart the app only when nothing is in progress */
+  window.SMAA_SAFE = () => cur === 'home' && !document.querySelector('.dlg');
   const langBox = () => '<div class="lang"><button data-l="ur" class="' + (S.lang === 'ur' ? 'on' : '') + '">اردو</button><button data-l="en" class="' + (S.lang === 'en' ? 'on' : '') + '">EN</button></div>';
   const bindLang = () => $$('.lang button').forEach(b => { b.onclick = () => { S.setLang(b.dataset.l); app.go(cur, app.arg); }; });
   app.langBox = langBox; app.bindLang = bindLang;
@@ -43,7 +46,7 @@
       '<label class="sw"><span>' + tt('AI استعمال کریں (key ہو تو)', 'Use AI (when a key is saved)') + '</span><input type="checkbox" id="aion"' + (S.get('aion', true) !== false ? ' checked' : '') + '></label></div>' +
       '<div class="card"><h3>🗣️ ' + tt('فون کی آواز', 'Phone voice') + '</h3><div class="mut" id="tv">' + (info.none ? tt('فون کی آواز صرف ایپ کے اندر چلتی ہے۔', 'Phone voice works only inside the app.') : !info.ok ? tt('فون میں text-to-speech نہیں ملا۔', 'No text-to-speech engine found on this phone.') : tt('اردو: ', 'Urdu: ') + (info.ur ? '✅' : '❌') + '  ·  ' + tt('ہندی: ', 'Hindi: ') + (info.hi ? '✅' : '❌') + '  ·  English: ' + (info.en ? '✅' : '❌')) + '</div>' +
       (S.native() ? '<div class="acts"><button id="tts">' + tt('فون کی آواز کی سیٹنگ کھولیں', 'Open phone voice settings') + '</button></div>' : '') + '</div>' +
-      '<div class="card"><h3>🎬 ' + tt('ڈیفالٹ', 'Defaults') + '</h3><div class="lbl">' + tt('ایکسپورٹ کوالٹی', 'Export quality') + '</div>' + chips([[720, '720p'], [1080, '1080p']], S.get('res', 720), 'res') +
+      '<div class="card"><h3>🎬 ' + tt('ڈیفالٹ', 'Defaults') + '</h3><div class="lbl">' + tt('ایکسپورٹ کوالٹی', 'Export quality') + '</div>' + chips([[720, '720p HD'], [1080, '1080p Full HD']], S.get('res', 1080), 'res') +
       '<label class="sw"><span>' + tt('آخر میں "Developed by SMAA" دکھائیں', 'Show "Developed by SMAA" at the end') + '</span><input type="checkbox" id="cr"' + (S.get('credit', true) !== false ? ' checked' : '') + '></label></div>' +
       '<div class="card"><h3>🔄 ' + tt('ایپ اپڈیٹ', 'App update') + '</h3><div class="mut" id="um">' + tt('ایپ ورژن: ', 'App build: ') + (window.SMAA_BUILD || '-') + '</div><div class="acts"><button id="ub">🔄 ' + tt('اپڈیٹ چیک کریں', 'Check for update') + '</button></div></div>' +
       '<div class="card"><h3>📊 ' + tt('گمنام گنتی', 'Anonymous counts') + '</h3><div class="mut">' + tt('صرف ایپ کھلنے اور فیچر کی گنتی جاتی ہے۔ آپ کی فوٹو، ویڈیو، اسکرپٹ، key یا لوکیشن کبھی نہیں۔', 'Only app-open and feature counts are sent. Never your photos, videos, scripts, key or location.') + '</div><label class="sw"><span>' + tt('گنتی بھیجیں', 'Send counts') + '</span><input type="checkbox" id="st"' + (window.StudioStats && window.StudioStats.on() ? ' checked' : '') + '></label></div>' +
@@ -101,7 +104,7 @@
   };
   function newTF(t) {
     const br = TP.brand(), sv = S.get('wiz', {});
-    TF = { t, vals: { org: br.name || '', date_iso: '' }, media: [], loading: 0, fmt: sv.fmt || '9:16', res: S.get('res', 720), music: 'auto', musicFile: null, voice: 'none', gvoice: 'Kore', brandOn: true, credit: S.get('credit', true) !== false };
+    TF = { t, vals: { org: br.name || '', date_iso: '' }, media: [], loading: 0, fmt: sv.fmt || '9:16', res: S.get('res', 1080), music: 'auto', musicFile: null, voice: 'none', gvoice: 'Kore', brandOn: true, credit: S.get('credit', true) !== false };
   }
   async function addTplMedia(files) {
     files = Array.from(files || []); if (!files.length) return; MS.loading += files.length; paintTM();
@@ -172,7 +175,7 @@
     ['💍', 'ولیمہ', 'Walima', 'احمد اور سارہ کے ولیمہ کی دعوت، ہفتہ 20 دسمبر شام 7 بجے، رائل ہال لاہور', 'Walima invitation for Ahmed and Sara, Saturday 20 December at 7 PM, Royal Hall Lahore'],
     ['🛍️', 'سیل', 'Sale', 'ہماری کپڑوں کی دکان پر 40 فیصد سیل، ہفتے تک، دکان مین بازار سیالکوٹ', 'Clothes shop 40% off sale until Sunday, Main Bazaar Sialkot'],
     ['🚨', 'آگاہی', 'Awareness', 'ہماری گلی میں پانی کی قلت کا مسئلہ، دو ہفتے سے پانی نہیں آ رہا، انتظامیہ سے مطالبہ ہے کہ فوری حل کرے', 'Water shortage in our street, no water for two weeks, we demand the authorities fix it urgently']];
-  function newAV() { const br = TP.brand(), sv = S.get('wiz', {}); AV = { prompt: '', lang: S.lang === 'ur' ? 'ur' : 'en', size: 'mid', look: '', media: [], loading: 0, fmt: sv.fmt || '9:16', res: S.get('res', 720), music: 'auto', musicFile: null, voice: 'none', gvoice: 'Kore', brandOn: true, credit: S.get('credit', true) !== false }; }
+  function newAV() { const br = TP.brand(), sv = S.get('wiz', {}); AV = { prompt: '', lang: S.lang === 'ur' ? 'ur' : 'en', size: 'mid', look: '', media: [], loading: 0, fmt: sv.fmt || '9:16', res: S.get('res', 1080), music: 'auto', musicFile: null, voice: 'none', gvoice: 'Kore', brandOn: true, credit: S.get('credit', true) !== false }; }
   SCR.aivid = async function () {
     if (!AV) newAV(); MS = AV; const aiOn = AI.enabled();
     const moodItems = [['auto', tt('خود', 'Auto')]].concat(S.music.list.map(m => [m, S.music.MOODS[m].n[S.lang === 'ur' ? 0 : 1]])).concat([['file', AV.musicFile ? '🎵 ' + AV.musicFile.name.slice(0, 14) : tt('میرا گانا', 'My own song')], ['none', tt('بغیر موسیقی', 'No music')]]);
@@ -255,7 +258,7 @@
   function resetWiz() {
     if (W && W.clips) W.clips.forEach(c => { try { URL.revokeObjectURL(c.url); } catch (e) { /* ignore */ } });
     const sv = S.get('wiz', {});
-    W = { clips: [], loading: 0, total: 0, failed: 0, script: '', style: sv.style || 'auto', fmt: sv.fmt || '9:16', target: sv.target || 0, music: sv.music || 'auto', musicFile: null, voice: 'none', gvoice: 'Kore', dedupe: sv.dedupe !== false, ai: true, order: sv.order || 'date', res: S.get('res', 720), credit: S.get('credit', true) !== false, focusScript: false };
+    W = { clips: [], loading: 0, total: 0, failed: 0, script: '', style: sv.style || 'auto', fmt: sv.fmt || '9:16', target: sv.target || 0, music: sv.music || 'auto', musicFile: null, voice: 'none', gvoice: 'Kore', dedupe: sv.dedupe !== false, ai: true, order: sv.order || 'date', res: S.get('res', 1080), credit: S.get('credit', true) !== false, focusScript: false };
   }
   app.resetWiz = resetWiz;
   const saveWiz = () => S.set('wiz', { style: W.style, fmt: W.fmt, target: W.target, music: W.music === 'file' ? 'auto' : W.music, dedupe: W.dedupe, order: W.order });
