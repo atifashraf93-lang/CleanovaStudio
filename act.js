@@ -26,13 +26,24 @@
 
   /* ---------- text ---------- */
   function setFont(c, a, text, size) { const l = S.isRTL(text) ? 'ur' : 'en', id = a.font[l], f = X.FONTS[l][id] || Object.values(X.FONTS[l])[0], sz = size * f[2]; const one = /^(gulzar|lalezar|bebas|pacifico)$/.test(id); c.font = (one ? 400 : 700) + ' ' + sz + 'px "' + f[1] + '","CSNaskh",system-ui,sans-serif'; c.direction = l === 'ur' ? 'rtl' : 'ltr'; return l === 'ur'; }
+  /* how far the letters really reach above and below the line. Old WebViews (before Chrome 77) cannot say, so the text is drawn small once and its pixels are looked at */
+  const seen = {}; let mcv = null;
+  function reach(c, a, text, z) {
+    const m = c.measureText(text); if (isFinite(m.actualBoundingBoxAscent)) return [m.actualBoundingBoxAscent, m.actualBoundingBoxDescent];
+    const key = a.font.ur + a.font.en + text; if (!seen[key]) {
+      const q = 40; if (!mcv) mcv = document.createElement('canvas'); mcv.height = q * 5; mcv.width = 10; let g = mcv.getContext('2d'); setFont(g, a, text, q); mcv.width = Math.min(3000, Math.ceil(g.measureText(text).width) + q * 2); g = mcv.getContext('2d'); setFont(g, a, text, q); g.textBaseline = 'alphabetic'; g.textAlign = 'center'; g.fillText(text, mcv.width / 2, q * 3);
+      const d = g.getImageData(0, 0, mcv.width, mcv.height).data, w4 = mcv.width * 4; let t = -1, e = -1; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) { const y = Math.floor(i / w4); if (t < 0) t = y; e = y; } const r = t < 0 ? [.75, .25] : [(q * 3 - t) / q, (e + 1 - q * 3) / q];
+      if (document.fonts && !document.fonts.check(g.font, text)) return [r[0] * z, r[1] * z]; seen[key] = r;
+    }
+    return [seen[key][0] * z, seen[key][1] * z];
+  }
   /* measure wrapped text: real glyph heights are used, so tall Nastaliq never touches the next line */
   function wrap(c, a, text, size, maxW, maxL) {
     let z = size, ls, lh, asc, tries = 0;
     for (;;) {
       c.save(); setFont(c, a, text, z); ls = []; let cur = '', wide = false;
       String(text).split(/\s+/).filter(Boolean).forEach(w => { const t = cur ? cur + ' ' + w : w; if (cur && c.measureText(t).width > maxW) { ls.push(cur); cur = w; } else cur = t; if (c.measureText(cur).width > maxW) wide = true; });
-      if (cur) ls.push(cur); asc = 0; let de = 0; ls.forEach(l => { const m = c.measureText(l); asc = Math.max(asc, m.actualBoundingBoxAscent); de = Math.max(de, m.actualBoundingBoxDescent); }); c.restore(); lh = (asc + de) + z * .2;
+      if (cur) ls.push(cur); asc = 0; let de = 0; ls.forEach(l => { const m = reach(c, a, l, z); asc = Math.max(asc, m[0]); de = Math.max(de, m[1]); }); c.restore(); lh = (asc + de) + z * .2;
       if ((ls.length <= maxL && !wide) || tries++ > 14) break; z *= .93;
     }
     return { ls, lh, asc, z, h: ls.length ? ls.length * lh - z * .2 : 0, w: 0, text };

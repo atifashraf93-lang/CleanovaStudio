@@ -3,6 +3,8 @@
   'use strict';
   const S = window.Studio = window.Studio || {};
   const PFX = 'cs.';
+  /* phones whose Android System WebView was never updated (before Chrome 76) have no file.arrayBuffer() */
+  if (window.Blob && !Blob.prototype.arrayBuffer) Blob.prototype.arrayBuffer = function () { const b = this; return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error || new Error('read')); r.readAsArrayBuffer(b); }); };
 
   S.lang = (function () { try { return localStorage.getItem(PFX + 'lang') || 'ur'; } catch (e) { return 'ur'; } })();
   S.tt = (u, e) => (S.lang === 'ur' ? u : e);
