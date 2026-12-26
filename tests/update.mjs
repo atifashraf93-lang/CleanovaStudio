@@ -10,11 +10,11 @@ async function open(tag) {
   const ev = x => Promise.race([w(15000).then(() => 'timeout'), new Promise(r => { P[++id] = m => r(m.result && m.result.result ? m.result.result.value : JSON.stringify(m.error)); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: '(async()=>{' + x + '})()', awaitPromise: true, returnByValue: true } })); })]);
   return { ev, close: () => ws.close() };
 }
-const ST = "const o={b:window.SMAA_BUILD,at:location.href,card:(document.querySelector('#smaaupd')||{}).innerText};for(const k of Object.keys(localStorage))if(/upd|ota/i.test(k))o[k]=localStorage[k].slice(0,160);return JSON.stringify(o)";
+const ST = "const o={b:window.SMAA_BUILD||window.CL_BUILD,at:location.href,card:(document.querySelector('#smaaupd')||{}).innerText};for(const k of Object.keys(localStorage))if(/upd|ota|rel$|chk$/i.test(k))o[k]=localStorage[k].slice(0,160);return JSON.stringify(o)";
 try {
   for (let n = 0, i = 0; n < 3 && i < 60; i++) { await w(1000); try { n = /package:/.test(sh('adb shell pm path android')) ? n + 1 : 0; } catch (e) { n = 0; } }
   sh('adb shell settings put global hide_error_dialogs 1'); console.log(sh('adb install v' + FROM + '.apk').trim());
-  let p = await open('first'); let st = ''; for (let i = 0; i < 25; i++) { await w(4000); st = await p.ev(ST); if (/otaready":"\{|"b":TO/.test(st)) break; } console.log('after first opening', st); shot('1first'); p.close();
+  let p = await open('first'); let st = ''; for (let i = 0; i < 25; i++) { await w(4000); st = await p.ev(ST); if (/otaready":"\{/.test(st)) break; } console.log('after first opening', st); shot('1first'); p.close();
   p = await open('second'); await w(14000); p.close(); p = await open('third'); await w(6000); st = await p.ev(ST); console.log('after second opening', st); shot('2second'); ok('updates itself to ' + TO, st.includes('"b":' + TO), ''); p.close();
   let r = ''; try { r = sh('adb install -r v' + TO + '.apk'); } catch (e) { r = String(e.stdout) + e.stderr; } ok('new APK goes over the old one', /Success/.test(r), r.trim().slice(0, 300)); p = await open('over'); await w(6000); st = await p.ev(ST); ok('opens as ' + TO, st.includes('"b":' + TO), st); shot('3over');
   p.close(); sh('adb uninstall ' + ID); sh('adb install v' + FROM + '.apk'); p = await open('again'); await w(2000); p.close(); try { r = sh('adb install -r v' + TO + '.apk'); } catch (e) { r = String(e.stdout) + e.stderr; } p = await open('direct'); await w(6000); st = await p.ev(ST); ok('APK straight over ' + FROM, /Success/.test(r) && st.includes('"b":' + TO), st);

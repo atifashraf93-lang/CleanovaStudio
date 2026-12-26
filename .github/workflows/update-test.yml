@@ -1,0 +1,31 @@
+name: Update test
+on: { push: { branches: [test-update] } }
+permissions: { contents: read }
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, n: s13, repo: CleanovaStudio, id: pk.smaa.cleanovastudio, from: 13, to: 22 }
+          - { api: 34, n: s19, repo: CleanovaStudio, id: pk.smaa.cleanovastudio, from: 19, to: 22 }
+          - { api: 29, n: s19old, repo: CleanovaStudio, id: pk.smaa.cleanovastudio, from: 19, to: 22 }
+          - { api: 34, n: l64, repo: Cleanova, id: pk.smaa.cleanova, from: 64, to: 65 }
+          - { api: 34, n: l62, repo: Cleanova, id: pk.smaa.cleanova, from: 62, to: 65 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          N=Cleanova-Studio; [ ${{ matrix.repo }} = Cleanova ] && N=Cleanova
+          for v in ${{ matrix.from }} ${{ matrix.to }}; do curl -sfL --retry 4 -o v$v.apk https://github.com/atifashraf93-lang/${{ matrix.repo }}/releases/download/apk-$v/$N.apk; done; ls -la *.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { ID: "${{ matrix.id }}", FROM: "${{ matrix.from }}", TO: "${{ matrix.to }}" }
+        with: { api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_5, script: node tests/update.mjs }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "up-${{ matrix.n }}", path: shots }
