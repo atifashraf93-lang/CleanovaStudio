@@ -5,10 +5,11 @@
   const tt = S.tt, esc = S.esc, $ = S.$, $$ = S.$$;
   const app = S.app = {}; const SCR = app.SCR = {}; let cur = 'home';
   const root = () => $('#app');
-  app.go = (name, arg) => { cur = name; app.arg = arg; (SCR[name] || SCR.home)(arg); };
+  const TOOLS = ['wizard', 'aivid', 'tpls'];
+  app.go = (name, arg) => { if (name === 'home' && TOOLS.indexOf(cur) >= 0) name = 'tools'; cur = name; app.arg = arg; (SCR[name] || SCR.home)(arg); };
   app.cur = () => cur;
   /* the self-update may restart the app only when nothing is in progress */
-  window.SMAA_SAFE = () => cur === 'home' && !document.querySelector('.dlg');
+  window.SMAA_SAFE = () => cur === 'home' && !document.querySelector('.dlg') && !(app.busyHome && app.busyHome());
   const langBox = () => '<div class="lang"><button data-l="ur" class="' + (S.lang === 'ur' ? 'on' : '') + '">اردو</button><button data-l="en" class="' + (S.lang === 'en' ? 'on' : '') + '">EN</button></div>';
   const bindLang = () => $$('.lang button').forEach(b => { b.onclick = () => { S.setLang(b.dataset.l); app.go(cur, app.arg); }; });
   app.langBox = langBox; app.bindLang = bindLang;
@@ -18,9 +19,9 @@
   app.top = top;
 
   /* ============ HOME ============ */
-  SCR.home = function () {
+  SCR.tools = function () {
     const nv = S.get('videos', []).length, aiOn = AI.enabled();
-    root().innerHTML = '<div class="scr">' + top('Cleanova Studio<small>Developed by SMAA</small>', false, langBox() + '<button class="ib" id="gear" aria-label="Settings">⚙️</button>') + '<div class="body">' +
+    root().innerHTML = '<div class="scr">' + top(tt('مزید ٹولز', 'More tools'), true, langBox()) + '<div class="body">' +
       '<button class="big" id="nw"><span class="ico">🎬</span><div><b>' + tt('نئی ویڈیو، خود بخود ایڈٹ', 'New video, edited for you') + '</b><span>' + tt('فوٹو اور ویڈیو چنیں، باقی کام ایپ کرے گی', 'Pick photos and videos, the app does the rest') + '</span></div></button>' +
       '<button class="big alt" id="ns"><span class="ico">✍️</span><div><b>' + tt('اسکرپٹ سے ویڈیو', 'Video from a script') + '</b><span>' + tt('اپنی لکھی لائنیں دیں، ہر لائن ایک سین بنے گی', 'Give your lines, each line becomes a scene') + '</span></div></button>' +
       '<button class="big alt3" id="av"><span class="ico">✨</span><div><b>' + tt('پرامپٹ لکھیں، ویڈیو تیار', 'Write a prompt, get a video') + '</b><span>' + tt('بس بتائیں کیا چاہیے، AI سین، آواز اور موسیقی خود بنا دے گا', 'Just describe it; the AI builds scenes, voice and music') + '</span></div></button>' +
@@ -28,7 +29,7 @@
       '<div class="row" style="margin-top:12px"><button class="mini" id="pj"><span class="ico">📁</span><span>' + tt('میرے پروجیکٹ', 'My projects') + '</span></button><button class="mini" id="mv"><span class="ico">🎞️</span><span>' + tt('میری ویڈیوز', 'My videos') + (nv ? ' (' + nv + ')' : '') + '</span></button></div>' +
       '<div class="card"><h3>' + (aiOn ? '🤖 ' + tt('AI موڈ چالو ہے', 'AI mode is on') : '🤖 ' + tt('AI موڈ بند ہے', 'AI mode is off')) + '</h3><div class="mut">' + (aiOn ? tt('AI کلپس دیکھ کر اسکرپٹ کی ہر لائن صحیح کلپ پر لگائے گی۔', 'AI will look at your clips and put each script line on the right clip.') : tt('بغیر AI بھی سب چلتا ہے۔ AI کے لیے Settings میں اپنی مفت key ڈالیں۔', 'Everything works without AI. For AI, add your own free key in Settings.')) + '</div></div>' +
       '<div class="credit">Developed by SMAA</div></div></div>';
-    bindLang(); $('#gear').onclick = () => app.go('settings');
+    bindLang(); $('#bk').onclick = () => app.go('home');
     $('#nw').onclick = () => { resetWiz(); app.go('wizard'); S.stat('wizard'); };
     $('#ns').onclick = () => { resetWiz(); W.focusScript = true; app.go('wizard'); S.stat('wizard'); };
     $('#av').onclick = () => app.go('aivid');
@@ -40,6 +41,7 @@
   SCR.settings = async function () {
     const info = await AI.phoneInfo();
     root().innerHTML = '<div class="scr">' + top(tt('سیٹنگز', 'Settings'), true, langBox()) + '<div class="body">' +
+      '<button class="mini" id="tools" style="width:100%;margin-top:12px"><span class="ico">🧰</span><span>' + tt('مزید ٹولز (ٹیمپلیٹ، پرامپٹ، پرانا ایڈیٹر)', 'More tools (templates, prompt, old editor)') + '</span></button>' +
       '<div class="card"><h3>🤖 ' + tt('AI موڈ (اختیاری)', 'AI mode (optional)') + '</h3><div class="mut">' + tt('Google Gemini کی اپنی مفت key ڈالیں (aistudio.google.com/apikey پر بغیر کارڈ بنتی ہے)۔ key صرف آپ کے فون میں رہتی ہے۔ فوٹو/ویڈیو کے چھوٹے فریم اور اسکرپٹ Google کو جاتے ہیں۔ مفت سروس میں Google انہیں اپنی سروس بہتر کرنے کے لیے استعمال کر سکتا ہے، اس لیے نجی چیزوں کے لیے AI بند رکھیں۔', 'Add your own free Google Gemini key (made at aistudio.google.com/apikey, no card). The key stays on this phone. Small frames of your clips and the script are sent to Google. On the free tier Google may use them to improve its services, so keep AI off for private things.') + '</div>' +
       '<input class="inp" id="key" type="password" autocomplete="off" placeholder="AIza..." value="' + esc(AI.key()) + '" style="direction:ltr;margin-top:8px">' +
       '<div class="acts"><button id="kc">' + tt('جانچیں اور محفوظ کریں', 'Check and save') + '</button><button id="kx">' + tt('key ہٹائیں', 'Remove key') + '</button></div><div class="mut" id="km"></div>' +
@@ -53,6 +55,7 @@
       '<div class="credit">Cleanova Studio · build ' + (window.SMAA_BUILD || 'dev') + '<br>Developed by SMAA</div></div></div>';
     bindLang(); $('#bk').onclick = () => app.go('home');
     $('#ub').onclick = async () => { const m = $('#um'); if (!window.SMAAUpd) { m.textContent = tt('اپڈیٹ صرف انسٹال شدہ ایپ میں چلتی ہے', 'Updates work only in the installed app'); return; } m.textContent = '…'; const r = await window.SMAAUpd.check(); m.textContent = tt('آپ کا ورژن ', 'Your build ') + r.build + ' · ' + tt('تازہ ترین ', 'latest ') + (r.latest || '?') + (r.latest > r.build ? ' ⬆️ ' + tt('نیا ورژن ملا، اوپر کارڈ دیکھیں', 'new build found, see the card on top') : r.latest ? ' ✅ ' + tt('آپ تازہ ترین پر ہیں', 'you are up to date') : '') + (r.err ? ' ⚠️ ' + r.err.slice(0, 80) : ''); };
+    $('#tools').onclick = () => app.go('tools');
     $('#aion').onchange = e => S.set('aion', e.target.checked); $('#cr').onchange = e => S.set('credit', e.target.checked); $('#st').onchange = e => window.StudioStats && window.StudioStats.set(e.target.checked);
     $$('[data-res]').forEach(b => b.onclick = () => { S.set('res', +b.dataset.res); app.go('settings'); });
     $('#kx').onclick = () => { S.set('aikey', ''); S.set('aimodels', null); S.set('aittsm', null); app.go('settings'); };

@@ -210,7 +210,8 @@
       if (c.vfx === 'mirror') sx *= -1;
       if (c.vfx === 'shake') { tx += Math.sin(u * 40) * .007; ty += Math.cos(u * 33) * .007; }
       const fit = c.fit || p.fit, cover = Math.max(W / src.w, H / src.h), contain = Math.min(W / src.w, H / src.h);
-      const sc0 = fit === 'fit' || fit === 'blur' ? contain : cover;
+      const sc0 = fit === 'fit' || fit === 'blur' ? Math.min(cover, contain * (c.z || 1)) : cover;
+      if (c.pan) { const q = cl(u / len), k = q * q * (3 - 2 * q) * 2 - 1; tx -= c.pan * k * Math.max(0, src.w * sc0 - W) * .42 / W; ty -= k * Math.max(0, src.h * sc0 - H) * .2 / H; }
       const filt = FX.filterCSS(p.filter, p.filterAmt, p.autoColor ? c.adj : null);
       const ga = ctx.globalAlpha;
       ctx.save();
@@ -263,6 +264,7 @@
       if (p.ticker && p.ticker.on && p.ticker.text) S.cards.drawTicker(c, p.ticker, t, W, H);
       (p.lowers || []).forEach(lw => { if ((lw.name || lw.role) && t >= lw._t0 && t <= lw._t1) S.cards.drawLower(c, lw, t, lw._t0, lw._t1, W, H, p); });
       if (p.brand && p.brand.on) S.cards.bar(c, p, W, H);
+      if (p.act && S.act) S.act.draw(c, p, t, W, H);
       if (p.credit) FX.credit(c, W, H, t, p.dur, 'Developed by SMAA');
       if (!this.exporting && this.sel) {
         const h = this.hits.find(x => x.id === this.sel);

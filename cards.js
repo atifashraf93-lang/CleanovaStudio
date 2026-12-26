@@ -312,6 +312,7 @@
     text: T0(L('سادہ لکھائی', 'Text card'), '🔤', 4, ['title:a', 'sub:a'], { title: L('یہاں بڑی بات لکھیں', 'Write your big message here'), sub: L('ذیلی لائن', 'A smaller line under it') })
   };
   C.TYPE_LIST = Object.keys(C.TYPES);
+  C.TYPES.actba = T0(L('پہلے / بعد', 'Before / After'), '↔️', 5.2, ['img0:i', 'img1:i'], {}); C.TYPES.actend = T0(L('آخری کارڈ', 'Closing card'), '🏁', 3.8, [], {});
   C.LBL = {
     kicker: L('اوپر کی لائن', 'Top line'), title: L('عنوان', 'Title'), sub: L('ذیلی لائن', 'Sub line'), items: L('لائنیں (ہر لائن الگ)', 'Lines (one per row)'), emoji: L('ایموجی', 'Emoji'), cta: L('آخری جملہ', 'Closing line'), badge: L('بیج', 'Badge'), l1: L('لائن 1', 'Line 1'), l2: L('لائن 2 (رنگین)', 'Line 2 (colored)'), l3: L('لائن 3', 'Line 3'), tag: L('ٹیگ', 'Tag'),
     chips: L('چپس: بڑا | چھوٹا', 'Chips: big | small'), foot: L('نیچے کی لائن', 'Footer line'), numbered: L('نمبر (1 یا 0)', 'Numbers (1 or 0)'), rows: L('قطاریں: عنوان | قدر | ذیلی', 'Rows: label | value | sub'), big: L('بڑا ٹیکسٹ', 'Big text'), text: L('عبارت', 'Text'), author: L('نام', 'Author'),
@@ -325,7 +326,8 @@
 
   /* draw a card scene; X: {imgs:[bitmap], logo} */
   C.drawCard = function (c, clip, p, u, W, H, X) {
-    const card = clip.card; if (!card || !DR[card.type]) return;
+    const card = clip.card; if (card && C.draw2 && C.draw2[card.type]) { c.save(); C.draw2[card.type](c, clip, p, u, W, H, X || { imgs: [] }); c.restore(); return; }
+    if (!card || !DR[card.type]) return;
     C.bg(c, u + (clip.t0 || 0) * .2, W, H, p);
     c.save(); c.globalAlpha *= cl((clip.len - u) / .35); DR[card.type](c, card.data, u, clip.len, W, H, th(p), X); c.restore();
   };

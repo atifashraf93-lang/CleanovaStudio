@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, simple-test]
   workflow_dispatch:
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - name: Prepare web folder
         run: |
           mkdir -p www
-          cp index.html style.css core.js fx.js music.js mp4mux.js engine.js cards.js templates.js auto.js ai.js stats.js updater.js app.js editor.js manifest.webmanifest icon.svg icon-192.png icon-512.png www/
+          cp index.html style.css core.js fx.js music.js mp4mux.js engine.js cards.js templates.js auto.js ai.js stats.js updater.js app.js editor.js act.js simple.js manifest.webmanifest icon.svg icon-192.png icon-512.png www/
           cp -r fonts www/fonts
 
       - name: Install dependencies
@@ -95,6 +95,7 @@ jobs:
 
       - name: Second download address for the web bundle (ota branch)
         id: ota
+        if: github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           mkdir -p /tmp/ota && cp www.zip /tmp/ota/ && cd /tmp/ota
@@ -106,7 +107,13 @@ jobs:
           git push -q -f origin ota
           echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: Cleanova-Studio.apk
+
       - name: Publish APK as a release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
@@ -115,3 +122,32 @@ jobs:
           files: |
             Cleanova-Studio.apk
             www.zip
+
+  phone:
+    if: github.ref != 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          script: node tests/phone.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone
+          path: shots

@@ -52,7 +52,7 @@
     if (E) E.destroy(); E = new S.Engine($('#cv')); S.engine = E; E.setProject(p); E.onTick = onTick; E.onState = on => { $('#pl').textContent = on ? '⏸' : '▶'; };
     if (document.fonts && document.fonts.load) document.fonts.load('700 20px CSNaskh').then(() => E.invalidate()).catch(() => { });
     if (!hist.length) { hist.push(snap()); hpos = 0; }
-    $('#bk').onclick = leave; $('#un').onclick = undo; $('#rd').onclick = redo; $('#sv').onclick = saveProject; $('#ex').onclick = exportUI;
+    $('#bk').onclick = leave; $('#un').onclick = undo; $('#rd').onclick = redo; $('#sv').onclick = saveProject; $('#ex').onclick = () => exportUI();
     $('#pl').onclick = () => { if (E.playing) E.pause(); else E.play(); };
     const sk = $('#sk'); let was = false;
     sk.oninput = () => { if (E.playing && !was) { was = true; E.pause(); } E.seek(sk.value / 1000 * E.dur); paintTime(); paintTL(true); };
@@ -60,7 +60,7 @@
     $$('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; $$('#tabs button').forEach(x => x.classList.toggle('on', x === b)); $('#pn').scrollTop = 0; paintPanel(); });
     bindCanvas(); paintTL(); paintTime(); paintPanel(); histBtns();
   }
-  function paintAll() { paintTL(); paintTime(); paintPanel(); histBtns(); E.invalidate(); }
+  function paintAll() { if (!$('#tabs')) { if (E) E.invalidate(); return; } paintTL(); paintTime(); paintPanel(); histBtns(); E.invalidate(); }
   function onTick(t) { const sk = $('#sk'); if (sk && document.activeElement !== sk) sk.value = Math.round(t / Math.max(.1, E.dur) * 1000); paintTime(); paintTL(true); }
   function paintTime() { const tm = $('#tm'); if (tm) tm.textContent = S.fmt(E.t) + ' / ' + S.fmt(E.dur); }
 
@@ -443,7 +443,11 @@
   }
 
   /* ---------- export ---------- */
-  async function exportUI() {
+  /* the simple result screen lends its project and player to the exporter */
+  app.attach = (p0, E0) => { if (E && E !== E0) E.destroy(); p = p0; E = E0; dirty = false; };
+  app.detach = () => { p = null; E = null; dirty = false; app.arg = null; };
+  app.exportNow = () => exportUI(true);
+  async function exportUI(now) {
     if (E.playing) E.pause(); E.layoutAll(); const dur = E.dur; let res = p.res || S.get('res', 1080);
     const w = document.createElement('div'); w.className = 'dlg'; document.body.appendChild(w);
     const mime = S.Engine.mime(); let fast = null;
@@ -463,6 +467,7 @@
       if (S.native() && S.native().keepAwake) S.native().keepAwake({ on: false }).catch(() => { });
       S.stat('export'); finishExport(w, out, dur); paintAll();
     };
+    if (now === true) { run(); return; }
     paintStart();
     S.Engine.canFrameExport().then(ok => { fast = ok; if (w.isConnected && $('#xg', w)) paintStart(); });
   }

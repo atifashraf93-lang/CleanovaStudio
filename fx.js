@@ -82,8 +82,14 @@
     const t = tc.getContext('2d');
     t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, tc.width, tc.height);
     t.save(); t.scale(tc.width / W, tc.height / H); layer(t); t.restore();
-    c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'low'; c.drawImage(tc, 0, 0, W, H); c.restore();
+    if (k < 8) { c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'low'; c.drawImage(tc, 0, 0, W, H); c.restore(); return; }
+    /* strong blur: average shifted copies on a quarter-size canvas, so no squares are seen */
+    const mw = Math.max(8, Math.round(W / 4)), mh = Math.max(8, Math.round(H / 4)); if (!midC) midC = document.createElement('canvas'); if (midC.width !== mw || midC.height !== mh) { midC.width = mw; midC.height = mh; }
+    const m = midC.getContext('2d'), q = k / 4 * .8; let n = 0; m.imageSmoothingEnabled = true; m.globalAlpha = 1;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { n++; m.globalAlpha = 1 / n; m.drawImage(tc, x * q - q, y * q - q, mw + 2 * q, mh + 2 * q); }
+    m.globalAlpha = 1; c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'medium'; c.drawImage(midC, 0, 0, W, H); c.restore();
   };
+  let midC = null;
   const rectsClip = (c, rects) => { c.beginPath(); rects.forEach(r => c.rect(r[0], r[1], r[2], r[3])); c.clip(); };
   fx.TR = {
     fade: (c, p, A, B) => { A(c); c.globalAlpha = p; B(c); c.globalAlpha = 1; },
