@@ -3,7 +3,9 @@ import { execSync } from 'child_process'; import fs from 'fs';
 fs.mkdirSync('shots', { recursive: true }); /* keep node alive, and end with a report if the app goes away */ setInterval(() => {}, 1000); let gone = null; const lost = new Promise((_, no) => { gone = no; }); lost.catch(() => {}); const sh = c => execSync(c, { encoding: 'utf8' }), w = ms => new Promise(r => setTimeout(r, ms)), ID = 'pk.smaa.cleanovastudio';
 const shot = n => execSync('adb exec-out screencap -p > shots/' + n + '.png'); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'OK ' : 'BAD', n, x); };
 try {
-  try { sh('adb root'); await w(4000); sh('adb wait-for-device'); } catch (e) { console.log('no root', e.message.slice(0, 90)); }
+  try { sh('adb root'); } catch (e) { console.log('no root', e.message.slice(0, 90)); }
+  /* adbd restarts for root: wait until the phone answers several times in a row */
+  for (let n = 0, i = 0; n < 3 && i < 60; i++) { await w(1000); try { n = /package:/.test(execSync('adb shell pm path android', { encoding: 'utf8', timeout: 5000 })) ? n + 1 : 0; } catch (e) { n = 0; } }
   sh('adb install -r Cleanova-Studio.apk'); sh('adb shell monkey -p ' + ID + ' -c android.intent.category.LAUNCHER 1'); let sock = ''; for (let i = 0; i < 40 && !sock; i++) { await w(1000); sock = (sh('adb shell cat /proc/net/unix').match(/webview_devtools_remote_\d+/) || [''])[0]; }
   sh('adb forward tcp:9222 localabstract:' + sock); await w(3000); const t = (await (await fetch('http://127.0.0.1:9222/json')).json()).find(x => x.type === 'page'); const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; }); let id = 0; const P = {}, errs = [];
   const pid0 = sh('adb shell pidof ' + ID + ' || true').trim(); console.log('pid', pid0); ws.onclose = () => { let p = '?'; try { p = sh('adb shell pidof ' + ID + ' || true').trim(); } catch (e) { p = 'adb: ' + e.message.slice(0, 80); } gone(new Error('devtools connection closed; app pid was ' + pid0 + ', now ' + (p || 'none'))); };
