@@ -8,7 +8,9 @@
   const sv = S.get('act', {});
   const D = { clips: [], tags: {}, loading: 0, total: 0, title: '', place: sv.place || '', iso: today(), status: '', details: '', name: sv.name || '', role: sv.role || '', phone: sv.phone || '', logo: sv.logo || '', lang: sv.lang || S.lang, font: Object.assign({ ur: 'naskh', en: 'poppins' }, sv.font), theme: sv.theme || 'green', fmt: sv.fmt || '9:16', mood: sv.mood || 'epic', kind: sv.kind || 'synth', file: null, sound: sv.sound !== false, whoOpen: !(sv.name || sv.role) };
   const keep = () => S.set('act', { place: D.place, name: D.name, role: D.role, phone: D.phone, logo: D.logo, lang: D.lang, font: D.font, theme: D.theme, fmt: D.fmt, mood: D.mood, kind: D.kind === 'file' ? 'synth' : D.kind, sound: D.sound });
-  app.busyHome = () => D.clips.length > 0 || D.loading > 0 || !!(D.title || D.details);
+  /* while the gallery is open the app must not restart for an update, or the picked files would be lost */
+  let picking = 0; const pick = id => { picking = Date.now(); $(id).click(); };
+  app.busyHome = () => (picking && Date.now() - picking < 15 * 60000) || D.clips.length > 0 || D.loading > 0 || !!(D.title || D.details);
   app.simple = D;
   const chip = (attr, v, label, on, st) => '<button class="chip' + (on ? ' on' : '') + '" data-' + attr + '="' + esc(v) + '"' + (st ? ' style="' + st + '"' : '') + '>' + esc(label) + '</button>';
   const fontRow = l => '<div class="chips">' + Object.keys(X.FONTS[l]).map(k => chip('f' + l, k, l === 'ur' ? X.FONTS.ur[k][0] : X.FONTS.en[k][0], D.font[l] === k, "font-family:'" + X.FONTS[l][k][1] + "','CSNaskh',system-ui;font-size:16px;line-height:1.9")).join('') + '</div>';
@@ -35,14 +37,14 @@
       '<div class="foot"><button class="pri go" id="go">🎬 ' + tt('ویڈیو بنائیں', 'Make the video') + '</button></div></div>';
     app.bindLang(); $('#hb').scrollTop = sc; paint();
     $('#gear').onclick = () => app.go('settings'); $('#mv').onclick = () => app.go('videos'); $('#go').onclick = make;
-    $('#fi').onchange = e => { add(e.target.files); e.target.value = ''; };
+    $('#fi').oncancel = $('#lg').oncancel = () => { picking = 0; }; $('#fi').onchange = e => { picking = 0; add(e.target.files); e.target.value = ''; };
     const t = (id, k, f) => { const el = $(id); if (el) el.oninput = () => { D[k] = el.value; if (f) f(); keep(); }; };
     t('#d_t', 'title', () => $$('[data-wk]').forEach(b => b.classList.toggle('on', b.dataset.wk === D.title))); t('#d_p', 'place'); t('#d_d', 'iso'); t('#d_x', 'details'); t('#d_n', 'name'); t('#d_r', 'role'); t('#d_h', 'phone');
     $$('[data-wk]').forEach(b => b.onclick = () => { D.title = b.dataset.wk; $('#d_t').value = D.title; $$('[data-wk]').forEach(x => x.classList.toggle('on', x === b)); });
     $$('[data-st]').forEach(b => b.onclick = () => { D.status = D.status === b.dataset.st ? '' : b.dataset.st; $$('[data-st]').forEach(x => x.classList.toggle('on', x.dataset.st === D.status)); });
     if ($('#whoe')) $('#whoe').onclick = () => { D.whoOpen = true; SCR.home(); };
-    if ($('#lgb')) $('#lgb').onclick = () => $('#lg').click(); if ($('#lgx')) $('#lgx').onclick = () => { D.logo = ''; keep(); SCR.home(); };
-    $('#lg').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { D.logo = await TP.logoFromFile(f); keep(); SCR.home(); } catch (x) { S.toast('یہ تصویر نہیں کھلی', 'This picture could not be opened'); } };
+    if ($('#lgb')) $('#lgb').onclick = () => pick('#lg'); if ($('#lgx')) $('#lgx').onclick = () => { D.logo = ''; keep(); SCR.home(); };
+    $('#lg').onchange = async e => { picking = 0; const f = e.target.files[0]; if (!f) return; try { D.logo = await TP.logoFromFile(f); keep(); SCR.home(); } catch (x) { S.toast('یہ تصویر نہیں کھلی', 'This picture could not be opened'); } };
     bindFonts(() => { });
     $$('[data-vl]').forEach(b => b.onclick = () => { D.lang = b.dataset.vl; keep(); $$('[data-vl]').forEach(x => x.classList.toggle('on', x === b)); });
   };
@@ -63,7 +65,7 @@
       $$('.tile[data-i]', box).forEach(b => b.onclick = () => { const k = b.dataset.i, n = { b: 'a', a: '' }; D.tags[k] = D.tags[k] ? n[D.tags[k]] : 'b'; if (!D.tags[k]) delete D.tags[k]; paint(); });
       $$('[data-x]', box).forEach(b => b.onclick = e => { e.stopPropagation(); const i = D.clips.findIndex(c => c.id === b.dataset.x); if (i >= 0) { URL.revokeObjectURL(D.clips[i].url); delete D.tags[b.dataset.x]; D.clips.splice(i, 1); paint(); } });
     }
-    $('#addm').onclick = () => $('#fi').click(); const g = $('#go'); if (g) g.disabled = !D.clips.length || D.loading > 0;
+    $('#addm').onclick = () => pick('#fi'); const g = $('#go'); if (g) g.disabled = !D.clips.length || D.loading > 0;
   }
   const dateTxt = () => { if (!D.iso) return ''; const d = new Date(D.iso.replace(/-/g, '/')); if (isNaN(d)) return ''; if (D.lang === 'ur') { const M = ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر']; return d.getDate() + ' ' + M[d.getMonth()] + ' ' + d.getFullYear(); } return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
   const actOf = () => ({ lang: D.lang, theme: D.theme, font: Object.assign({}, D.font), title: D.title.trim(), place: D.place.trim(), date: dateTxt(), status: D.status, name: D.name.trim(), role: D.role.trim(), phone: D.phone.trim(), logo: D.logo });
