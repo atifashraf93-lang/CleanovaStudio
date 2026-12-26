@@ -56,22 +56,25 @@
 
   const band = (a, B) => (a.name || a.role || a.logo ? B * (a.name && a.role ? (/nastaliq|gulzar/.test(a.font.ur) && S.isRTL(a.name + a.role) ? .215 : .165) : .13) : 0);
 
+  function bandDraw(c, a, T, W, H, e, max) {
+    const { B, m } = geo(W, H), rtl = a.lang === 'ur', E = rtl ? W - m : m, bh = band(a, B), by = H - m - bh; if (!bh) return;
+    c.save(); c.globalAlpha = e; c.translate((rtl ? 1 : -1) * (1 - e) * W * .3, 0); const bw = Math.min(max || W, W - 2 * m, B * .9), bx = rtl ? E - bw : E;
+    rr(c, bx, by, bw, bh, B * .026); const gg = c.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(rtl ? 1 : 0, T.d); gg.addColorStop(rtl ? 0 : 1, T.m); c.fillStyle = gg; c.fill(); c.save(); c.clip(); c.fillStyle = T.a; c.fillRect(rtl ? bx + bw - B * .014 : bx, by, B * .014, bh); c.restore();
+    let tx = rtl ? bx + bw - B * .05 : bx + B * .05; if (a.logo) { const r = bh * .37; logo(c, a.logo, rtl ? tx - r : tx + r, by + bh / 2, r, T.a); tx += (rtl ? -1 : 1) * (2 * r + B * .03); }
+    const mw = rtl ? tx - bx - B * .03 : bx + bw - tx - B * .03, l1 = a.name || a.role, l2 = a.name ? a.role : ''; let k = 1, m1, m2, gp, th; do { m1 = wrap(c, a, l1, B * .054 * k, mw, 1); m2 = l2 ? wrap(c, a, l2, B * .038 * k, mw, 1) : null; gp = B * .016; th = m1.h + (m2 ? gp + m2.h : 0); k *= .94; } while (th > bh * .84 && k > .5); const y0 = by + bh / 2 - th / 2;
+    const al = rtl ? 'right' : 'left'; put(c, a, m1, tx, y0, { align: al, color: '#fff' }); if (m2) put(c, a, m2, tx, y0 + m1.h + gp, { align: al, color: T.a }); c.restore();
+  }
+
   /* ---------- everything that sits on top of the pictures ---------- */
   X.draw = function (c, p, t, W, H) {
     const a = p.act; if (!a) return; const T = X.THEMES[a.theme] || X.THEMES.green, { B, m } = geo(W, H), rtl = a.lang === 'ur';
-    let cur = null; p.clips.forEach(k => { if (k.t0 <= t + 1e-6) cur = k; }); if (!cur || (cur.kind === 'c' && cur.card.type === 'actend')) return;
+    let cur = null; p.clips.forEach(k => { if (k.t0 <= t + 1e-6) cur = k; }); if (!cur || (cur.kind === 'c' && /^act(end|cov)$/.test(cur.card.type))) return;
     const u = t - cur.t0, nx = p.clips[p.clips.indexOf(cur) + 1], left = cur.t1 - (nx ? nx.d : 0) - t, first = cur === p.clips[0], E = rtl ? W - m : m, isBA = cur.kind === 'c';
     const who = !!(a.name || a.role || a.logo), bh = band(a, B), by = H - m - bh;
     /* shade so white text always reads */
     const g = c.createLinearGradient(0, first ? H * .3 : H * .62, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, first ? 'rgba(0,0,0,.86)' : 'rgba(0,0,0,.6)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     /* identity band */
-    if (who) {
-      const e = eo((t - .35) / .6); c.save(); c.globalAlpha = e; c.translate((rtl ? 1 : -1) * (1 - e) * W * .3, 0); const bw = Math.min(W - 2 * m, B * .9), bx = rtl ? E - bw : E;
-      rr(c, bx, by, bw, bh, B * .026); const gg = c.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(rtl ? 1 : 0, T.d); gg.addColorStop(rtl ? 0 : 1, T.m); c.fillStyle = gg; c.fill(); c.save(); c.clip(); c.fillStyle = T.a; c.fillRect(rtl ? bx + bw - B * .014 : bx, by, B * .014, bh); c.restore();
-      let tx = rtl ? bx + bw - B * .05 : bx + B * .05; if (a.logo) { const r = bh * .37; logo(c, a.logo, rtl ? tx - r : tx + r, by + bh / 2, r, T.a); tx += (rtl ? -1 : 1) * (2 * r + B * .03); }
-      const mw = rtl ? tx - bx - B * .03 : bx + bw - tx - B * .03, l1 = a.name || a.role, l2 = a.name ? a.role : ''; let k = 1, m1, m2, gp, th; do { m1 = wrap(c, a, l1, B * .054 * k, mw, 1); m2 = l2 ? wrap(c, a, l2, B * .038 * k, mw, 1) : null; gp = B * .016; th = m1.h + (m2 ? gp + m2.h : 0); k *= .94; } while (th > bh * .84 && k > .5); const y0 = by + bh / 2 - th / 2;
-      const al = rtl ? 'right' : 'left'; put(c, a, m1, tx, y0, { align: al, color: '#fff' }); if (m2) put(c, a, m2, tx, y0 + m1.h + gp, { align: al, color: T.a }); c.restore();
-    }
+    if (who) bandDraw(c, a, T, W, H, eo((t - .35) / .6));
     const yb = by - (who ? B * .045 : 0);
     if (first) {
       /* opening: big title over the best picture */
@@ -96,7 +99,7 @@
   };
 
   /* ---------- before / after picture and the closing card ---------- */
-  const cover = (c, b, x, y, w, h, z) => { if (!b) { c.fillStyle = '#222'; c.fillRect(x, y, w, h); return; } c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const k = Math.max(w / b.width, h / b.height) * (z || 1); c.drawImage(b, x + w / 2 - b.width * k / 2, y + h / 2 - b.height * k / 2, b.width * k, b.height * k); c.restore(); };
+  const cover = (c, b, x, y, w, h, z, ay) => { if (!b) { c.fillStyle = '#222'; c.fillRect(x, y, w, h); return; } c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const k = Math.max(w / b.width, h / b.height) * (z || 1); c.drawImage(b, x + w / 2 - b.width * k / 2, y + (h - b.height * k) * (ay === undefined ? .5 : ay), b.width * k, b.height * k); c.restore(); };
   C.draw2 = C.draw2 || {};
   C.draw2.actba = (c, clip, p, u, W, H, R) => {
     const a = p.act || X.blank(), T = X.THEMES[a.theme] || X.THEMES.green, { B, m } = geo(W, H), b0 = R.imgs[0], b1 = R.imgs[1], wide = b0 && b1 && (b0.width / b0.height + b1.width / b1.height) / 2 > 1.05, rtl = a.lang === 'ur', z = 1 + .05 * u / clip.len; c.fillStyle = T.d; c.fillRect(0, 0, W, H);
@@ -107,6 +110,37 @@
       cover(c, b0, 0, 0, W, H, z); const q = eo((u - 1.5) / 1.5), x = rtl ? W * (1 - q) : 0, w = W * q; if (q > 0) { c.save(); c.beginPath(); c.rect(x, 0, w, H); c.clip(); cover(c, b1, 0, 0, W, H, z); c.restore(); if (q < 1) { c.fillStyle = T.a; c.fillRect((rtl ? x : w) - B * .007, 0, B * .014, H); } }
       const y = Math.max(m, H * .045); if (q < .5) lab('b', E, y, Math.min(eo(u / .4), 1 - q * 2)); else lab('a', E, y, q * 2 - 1);
     }
+  };
+  /* the cover: first scene of the video and also the thumbnail picture. Complete from the very first frame, because the gallery, WhatsApp and Facebook show that frame */
+  C.draw2.actcov = (c, clip, p, u, W, H, R) => {
+    const a = p.act || X.blank(), T = X.THEMES[a.theme] || X.THEMES.green, { B, m } = geo(W, H), rtl = a.lang === 'ur', E = rtl ? W - m : m, al = rtl ? 'right' : 'left', two = !!clip.card.two, b0 = R.imgs[0], b1 = R.imgs[1], z = 1 + .05 * cl(u / clip.len), g = B * .012;
+    /* tall and square: pictures on top, text below. Wide: text panel at the reading side, pictures beside it, so heads are not cut off */
+    const wide = W > H * 1.2, bh = band(a, B), mw = wide ? Math.min(W * .46, B * .9 + m) - m : W - 2 * m, h = B * .076, sub = a.place || a.date; let y = H - m - bh - (bh ? B * .045 : B * .02), yp = 0; if (sub) { y -= h; yp = y; y -= B * .045; }
+    let mt = null, k = 1; do { mt = wrap(c, a, a.title || '', B * .165 * k, mw, wide ? 5 : 3); k *= .92; } while (mt.h > H * (wide ? .42 : .27) && k > .4); y -= mt.h; if (wide) y -= Math.max(0, (y - m - (a.status ? B * .12 : 0)) / 2); const yt = y;
+    const pw = mw + 2 * m, rx = wide ? (rtl ? 0 : pw) : 0, rw = wide ? W - pw : W, rh = wide ? H : Math.round(y - B * (a.status ? .085 : .065)), re = rtl ? rx + rw - m : rx + m;
+    c.fillStyle = T.d; c.fillRect(0, 0, W, H);
+    if (two) {
+      const q = b0 && b1 ? (b0.width / b0.height + b1.width / b1.height) / 2 : 1.3, off = v => Math.abs(Math.log(v / q)), st = off(rw / (rh / 2)) <= off(rw / 2 / rh), xb = rx + (rtl ? rw / 2 : 0), xa = rx + (rtl ? 0 : rw / 2);
+      if (st) { cover(c, b0, rx, 0, rw, rh / 2, z, .36); cover(c, b1, rx, rh / 2, rw, rh / 2, z, .36); c.fillStyle = T.a; c.fillRect(rx, rh / 2 - g / 2, rw, g); } else { cover(c, b0, xb, 0, rw / 2, rh, z, .36); cover(c, b1, xa, 0, rw / 2, rh, z, .36); c.fillStyle = T.a; c.fillRect(rx + rw / 2 - g / 2, 0, g, rh); }
+      const o = bg => ({ bg, color: '#fff' }); pill(c, a, T, X.label(a, 'b'), re, m, rtl, B * 1.2, o('#c62d3a')); pill(c, a, T, X.label(a, 'a'), st ? re : rtl ? rx + rw / 2 - m : rx + rw / 2 + m, st ? rh / 2 + m * .8 : m, rtl, B * 1.2, o('#13894f'));
+    } else cover(c, b0, rx, 0, rw, rh, z, .36);
+    const px = wide ? (rtl ? W - pw : 0) : 0, py = wide ? 0 : rh, gg = c.createLinearGradient(0, py, 0, H); gg.addColorStop(0, T.m); gg.addColorStop(1, T.d); c.fillStyle = gg; c.fillRect(px, py, wide ? pw : W, H - py); c.fillStyle = T.a; if (wide) c.fillRect((rtl ? px : pw) - g / 2, 0, g, H); else c.fillRect(0, rh - g / 2, W, g);
+    if (a.status) pill(c, a, T, X.label(a, a.status), E, wide ? yt - B * .12 : rh - B * .046, rtl, B * 1.15, { bg: T.a, color: T.d });
+    put(c, a, mt, E, yt, { align: al, color: '#fff' });
+    if (sub) { const w1 = a.place ? pill(c, a, T, a.place, E, yp, rtl, B, { bg: 'rgba(0,0,0,.38)', color: '#fff', pin: 1, max: a.date ? mw * .58 : mw }) : 0, d = w1 ? w1 + B * .02 : 0; if (a.date) pill(c, a, T, a.date, rtl ? E - d : E + d, yp, rtl, B, { bg: 'rgba(0,0,0,.38)', color: '#fff', max: mw * .4 }); }
+    if (bh) { c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = B * .02; bandDraw(c, a, T, W, H, 1, mw); c.restore(); }
+  };
+  /* which pictures the cover shows: the user's choice, else before + after, else the best one */
+  const top1 = l => l.slice().sort((x, y) => y.score - x.score)[0];
+  X.setCover = async (card, all, tags, id) => {
+    const mine = id && all.find(c => c.id === id), bef = all.filter(c => tags[c.id] === 'b'), aft = all.filter(c => tags[c.id] === 'a'), free = all.filter(c => !tags[c.id]), two = !mine && bef.length && aft.length, l = two ? [top1(bef), top1(aft)] : [mine || top1(aft.length ? aft : free.length ? free : bef)];
+    const tk = card._tk = {}, f = []; for (const c of l) f.push(await X.bigFrame(c)); if (card._tk !== tk) return; card.cfiles = [f[0], f[1] || null]; card.cbmp = [null, null]; card._cl0 = card._cl1 = false; card.card.two = !!two;
+    const tc = document.createElement('canvas'), g = tc.getContext('2d'); tc.width = 120; tc.height = 200; if (two) { cover(g, l[0].thumb, 0, 0, 120, 100); cover(g, l[1].thumb, 0, 100, 120, 100); } else cover(g, l[0].thumb, 0, 0, 120, 200); card.thumb = tc;
+  };
+  X.coverJpg = async p => {
+    const k = p.clips.find(c => c.kind === 'c' && c.card.type === 'actcov'); if (!k) return null; await X.loadFonts(p.act); const r = { '1:1': [1080, 1080], '16:9': [1920, 1080], '4:5': [1080, 1350] }[p.fmt] || [1080, 1920], cv = document.createElement('canvas'); cv.width = r[0]; cv.height = r[1];
+    if (p.act.logo) for (let i = 0; i < 40 && !C.logoImg(p.act.logo); i++) await S.sleep(50);
+    const imgs = []; for (const f of k.cfiles) imgs.push(f ? await createImageBitmap(f) : null); C.draw2.actcov(cv.getContext('2d'), k, p, 0, r[0], r[1], { imgs }); imgs.forEach(b => b && b.close && b.close()); return new Promise(res => cv.toBlob(res, 'image/jpeg', .92));
   };
   C.draw2.actend = (c, clip, p, u, W, H) => {
     const a = p.act || X.blank(), T = X.THEMES[a.theme] || X.THEMES.green, { B } = geo(W, H), cx = W / 2; const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, T.m); g.addColorStop(1, T.d); c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -133,10 +167,11 @@
     const a = Object.assign(X.blank(), o.act), p = P.newProject(); p.act = a; a.caps = {}; a.tags = {}; p.fmt = o.fmt || '9:16'; p.res = S.get('res', 1080); p.fit = 'blur'; p.credit = S.get('credit', true) !== false; p.name = (a.title || '').slice(0, 40); p.style = 'simple'; p.kind = 'act';
     const all = o.clips.slice().sort((x, y) => x.date - y.date), tg = o.tags || {}, bef = all.filter(c => tg[c.id] === 'b'), aft = all.filter(c => tg[c.id] === 'a'); const dd = A.dedupe(all.filter(c => !tg[c.id])), wk = dd.kept; p.dropped = dd.dropped.length;
     const mood = (o.music && o.music.mood) || 'epic', kind = (o.music && o.music.kind) || 'synth', beat = kind === 'synth' ? 60 / M.bpm(mood) : 0;
-    /* opening: the best finished picture, otherwise the best working picture */
+    /* the best finished picture, otherwise the best working picture */
     const pool = aft.length ? aft : wk.length ? wk : bef, best = pool.slice().sort((x, y) => y.score - x.score)[0]; const copy = c => P.newClip({ kind: c.kind, name: c.name, file: c.file, url: c.url, date: c.date, dur: c.dur, sw: c.sw, sh: c.sh, thumb: c.thumb, an: c.an, score: c.score, in: c.in, out: c.out });
-    const n = all.length, seq = []; let rest = all.filter(c => dd.dropped.indexOf(c) < 0); if (n > 3 && !(aft.length === 1 && aft[0] === best) && !(bef.length === 1 && bef[0] === best)) rest = rest.filter(c => c !== best);
-    const inR = l => l.filter(c => rest.indexOf(c) >= 0).map(copy), B2 = inR(bef), W2 = inR(wk), A2 = inR(aft), op = copy(best); B2.forEach(c => { a.tags[c.id] = 'b'; }); A2.forEach(c => { a.tags[c.id] = 'a'; });
+    const seq = [], rest = all.filter(c => dd.dropped.indexOf(c) < 0);
+    const inR = l => l.filter(c => rest.indexOf(c) >= 0).map(copy), B2 = inR(bef), W2 = inR(wk), A2 = inR(aft), op = P.newCard('actcov', {}, 1); B2.forEach(c => { a.tags[c.id] = 'b'; }); A2.forEach(c => { a.tags[c.id] = 'a'; });
+    await X.setCover(op, all, tg, o.cover); { const v = cl(2.2 + a.title.length * .03, 2.6, 4); op.len = (beat ? Math.round(v / beat) * beat : v) + .5; }
     seq.push(op); B2.forEach(c => seq.push(c)); W2.forEach(c => seq.push(c));
     if (bef.length && aft.length) { const b = P.newCard('actba', {}, 5.2), s = l => l.slice().sort((x, y) => y.score - x.score)[0]; b.cfiles = [await X.bigFrame(s(bef)), await X.bigFrame(s(aft))]; const tc = document.createElement('canvas'); tc.width = 120; tc.height = 200; b.thumb = tc; const g = tc.getContext('2d'); cover(g, s(bef).thumb, 0, 0, 120, 100); cover(g, s(aft).thumb, 0, 100, 120, 100); seq.push(b); }
     A2.forEach(c => seq.push(c));

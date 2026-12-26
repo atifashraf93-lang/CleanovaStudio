@@ -32,11 +32,12 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Cleanova Studio native helpers: keep screen on while exporting, save/share/open videos, phone text-to-speech to a WAV. */
 @CapacitorPlugin(name = "Studio")
 public class StudioPlugin extends Plugin {
-    public static final int API = 1;
+    public static final int API = 2; /* 2: pictures can be saved too */
 
     private OutputStream out;
     private Uri outUri;
     private File outFile;
+    private String where = "";
 
     private TextToSpeech tts;
     private boolean ttsReady = false;
@@ -75,19 +76,21 @@ public class StudioPlugin extends Plugin {
         String mime = call.getString("mime", "video/mp4");
         try {
             closeOut();
+            boolean pic = mime.startsWith("image/");
+            where = (pic ? "Pictures" : "Movies") + "/Cleanova Studio";
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentResolver cr = getContext().getContentResolver();
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Video.Media.DISPLAY_NAME, name);
                 v.put(MediaStore.Video.Media.MIME_TYPE, mime);
-                v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Cleanova Studio");
+                v.put(MediaStore.Video.Media.RELATIVE_PATH, where);
                 v.put(MediaStore.Video.Media.IS_PENDING, 1);
-                outUri = cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                outUri = cr.insert(pic ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
                 if (outUri == null) { call.reject("Could not create the file in Gallery"); return; }
                 out = cr.openOutputStream(outUri);
                 outFile = null;
             } else {
-                File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                File dir = getContext().getExternalFilesDir(pic ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES);
                 if (dir != null && !dir.exists()) dir.mkdirs();
                 outFile = new File(dir, name);
                 out = new FileOutputStream(outFile);
@@ -122,7 +125,7 @@ public class StudioPlugin extends Plugin {
                 v.put(MediaStore.Video.Media.IS_PENDING, 0);
                 getContext().getContentResolver().update(outUri, v, null, null);
                 r.put("uri", outUri.toString());
-                r.put("where", "Movies/Cleanova Studio");
+                r.put("where", where);
             } else if (outFile != null) {
                 Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", outFile);
                 r.put("uri", u.toString());

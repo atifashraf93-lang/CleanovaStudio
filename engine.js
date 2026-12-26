@@ -177,7 +177,7 @@
     }
     loadCard(c) {
       if (!c.cfiles || c._cLoading) return; if (!c.cbmp) c.cbmp = [null, null];
-      c.cfiles.forEach((f, i) => { if (f && !c.cbmp[i] && !c['_cl' + i]) { c['_cl' + i] = true; createImageBitmap(f, { resizeWidth: 900 }).then(b => { c.cbmp[i] = b; this.dirty = true; }).catch(() => { c.cbmp[i] = null; }); } });
+      c.cfiles.forEach((f, i) => { if (f && !c.cbmp[i] && !c['_cl' + i]) { c['_cl' + i] = true; createImageBitmap(f, { resizeWidth: c.card && c.card.type === 'actcov' ? 1400 : 900 }).then(b => { c.cbmp[i] = b; this.dirty = true; }).catch(() => { c.cbmp[i] = null; }); } });
     }
     ready(t) {
       const p = this.p; if (!p) return true;
