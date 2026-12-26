@@ -45,7 +45,10 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n</manifest>#' $M
           sed -i 's#<application#<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>\n    <application#' $M
-          grep -n "RECORD_AUDIO\|TTS_SERVICE" $M
+          # no emoji fonts from Google Play services: Android kills an app that is using them when Play services restarts
+          grep -q 'xmlns:tools' $M || sed -i 's#<manifest #<manifest xmlns:tools="http://schemas.android.com/tools" #' $M
+          sed -i 's#</application>#    <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge"><meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" /></provider>\n    </application>#' $M
+          grep -n "RECORD_AUDIO\|TTS_SERVICE\|EmojiCompat" $M
 
       - name: Fixed signing key and version number (so new APKs update the old app)
         run: |
@@ -126,6 +129,9 @@ jobs:
   phone:
     if: github.ref != 'refs/heads/main'
     needs: build
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -135,6 +141,7 @@ jobs:
           - { api: 34, n: a }
           - { api: 34, n: b }
           - { api: 34, n: c }
+          - { api: 34, n: control, run: 51899414140 }
           - { api: 29, n: old }
     steps:
       - uses: actions/checkout@v4
@@ -144,6 +151,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: apk
+          run-id: ${{ matrix.run || github.run_id }}
+          github-token: ${{ github.token }}
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
